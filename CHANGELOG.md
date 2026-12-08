@@ -2,6 +2,37 @@
 
 You can see the changes made via the [commit log](https://github.com/themehybrid/hybrid-log/commits/main) for the latest release.
 
+## [1.0.0-beta.7] - unreleased
+
+### Breaking
+
+- **PHP 8.3 is the minimum version.**
+  - **You'll notice:** Composer refuses to install on PHP 8.2.
+  - **Fix:** run PHP 8.3 or newer.
+  - **Why:** Laravel 13, which this release tracks, requires PHP 8.3.
+- **The development dependencies require Hybrid Contracts 3.0 and Hybrid Tools
+  3.0.** The runtime requirements are unchanged.
+
+### Added
+
+- a `monthly` driver, which rotates the log file each month and keeps 3 files
+  unless `max_files` says otherwise
+- the `daily` driver reads `max_files`; when both are set, it wins over `days`
+- `Log::channel()`, `driver()`, `setDefaultDriver()` and `forgetChannel()`
+  accept a backed enum in place of the channel name
+- Pest tests for the above
+
+### Fixed
+
+- `LogManager::stack( $channels, $channel )` names the stack after `$channel`.
+  Before, the name was ignored and the stack took the fallback channel name.
+- `LogManager::extend()` accepts a `static` closure. Before, binding it to the
+  manager failed and the driver could not be created.
+
+### Changed
+
+- sync with https://github.com/illuminate/log/releases/tag/v13.45.0
+
 ## [1.0.0-beta.6] - 2026-08-05
 
 ### Added
