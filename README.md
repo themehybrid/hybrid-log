@@ -5,7 +5,7 @@ Configure named channels, write to one or several at once, and attach contextual
 
 ## Requirements
 
-* PHP 8.2+
+* PHP 8.3+
 * [Composer](https://getcomposer.org/)
 
 ## Installation
@@ -133,6 +133,24 @@ return [
 | `custom` | A factory class named in `via`, returning a Monolog instance |
 
 `level` accepts any PSR-3 level name and defaults to `debug`.
+
+### Formatting log lines
+
+A channel can name a Monolog formatter with the `formatter` key. To write one
+JSON object per line, use `Hybrid\Log\Formatters\JsonFormatter`:
+
+```php
+'json' => [
+	'driver'    => 'single',
+	'path'      => storage_path( 'logs/hybrid-core.json.log' ),
+	'level'     => env( 'LOG_LEVEL', 'debug' ),
+	'formatter' => \Hybrid\Log\Formatters\JsonFormatter::class,
+],
+```
+
+If a logged exception has a `context()` method, the array it returns is added to
+that record's context. Use `formatter_with` to pass constructor arguments to the
+formatter.
 
 ## Writing logs
 

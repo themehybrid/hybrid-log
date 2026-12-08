@@ -20,6 +20,11 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
 - the `daily` driver reads `max_files`; when both are set, it wins over `days`
 - `Log::channel()`, `driver()`, `setDefaultDriver()` and `forgetChannel()`
   accept a backed enum in place of the channel name
+- `Hybrid\Log\Formatters\JsonFormatter` writes each log record as one line of
+  JSON, which log shippers can read. To use it, set
+  `'formatter' => \Hybrid\Log\Formatters\JsonFormatter::class` on a channel in
+  `config/logging.php`. If a logged exception has a `context()` method, its
+  array is added to the record's context.
 - Pest tests for the above
 
 ### Fixed
