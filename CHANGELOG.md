@@ -26,6 +26,16 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
   `config/logging.php`. If a logged exception has a `context()` method, its
   array is added to the record's context.
 - Pest tests for the above
+- a `sentry` driver, which sends each log entry to Sentry through the wp-sentry
+  plugin when it is active and has a DSN, otherwise through the project's own
+  `sentry/sentry` ^4 SDK when the channel sets `dsn`, otherwise sends nothing.
+  Theme configs that already listed `'driver' => 'sentry'` failed before
+  because no such driver existed. To keep a file copy, put `sentry` in a `stack`
+  with `daily` or `single`.
+- entries with `hybrid_uncaught` set to `true` in their context are not sent
+  through wp-sentry, because wp-sentry captures uncaught exceptions and fatal
+  errors itself
+- `sentry/sentry` is a suggested package, not a required one
 
 ### Fixed
 

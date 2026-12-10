@@ -4,6 +4,7 @@ namespace Hybrid\Log;
 
 use Closure;
 use Hybrid\Contracts\Log\ContextLogProcessor;
+use Hybrid\Log\Handlers\SentryHandler;
 use Hybrid\Tools\Collection;
 use Hybrid\Tools\RebindsCallbacksToSelf;
 use Hybrid\Tools\Str;
@@ -18,7 +19,9 @@ use Monolog\Handler\SlackWebhookHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogHandler;
 use Monolog\Handler\WhatFailureGroupHandler;
+use Monolog\Level;
 use Monolog\Logger as Monolog;
+use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
 use Monolog\Processor\PsrLogMessageProcessor;
 use Psr\Log\LoggerInterface;
@@ -422,6 +425,101 @@ class LogManager implements LoggerInterface {
                 $config['type'] ?? ErrorLogHandler::OPERATING_SYSTEM, $this->level( $config )
             ) ),
         ], $config['replace_placeholders'] ?? false ? [ new PsrLogMessageProcessor ] : [] );
+    }
+
+    /**
+     * Create an instance of the "sentry" log driver.
+     *
+     * Uses the wp-sentry plugin when it can send, otherwise the project's own
+     * Sentry SDK when a DSN is configured, otherwise sends nothing.
+     *
+     * @param array $config
+     *
+     * @return \Psr\Log\LoggerInterface
+     */
+    protected function createSentryDriver( array $config ) {
+        $sdk = null;
+
+        if ( ! empty( $config['dsn'] ) && class_exists( \Sentry\ClientBuilder::class ) ) {
+            $client = \Sentry\ClientBuilder::create(
+                [
+                    'dsn'                  => $config['dsn'],
+                    'default_integrations' => false,
+                ] + ( $config['options'] ?? [] )
+            )->getClient();
+
+            // A private hub: never replaces another plugin's Sentry setup.
+            $sdk = new \Sentry\Monolog\Handler(
+                new \Sentry\State\Hub( $client ), $this->level( $config ), $config['bubble'] ?? true
+            );
+        }
+
+        return new Monolog( $this->parseChannel( $config ), [
+            $this->prepareHandler(
+                new SentryHandler( $this->wpSentrySender(), $sdk, $this->level( $config ), $config['bubble'] ?? true ),
+                $config
+            ),
+        ] );
+    }
+
+    /**
+     * Build the callback that hands a record to the wp-sentry plugin.
+     *
+     * The callback returns false when wp-sentry is missing or has no DSN.
+     *
+     * @return \Closure
+     */
+    protected function wpSentrySender() {
+        return static function ( LogRecord $record ): bool {
+            if ( ! function_exists( 'wp_sentry_safe' ) ) {
+                return false;
+            }
+
+            $available = false;
+
+            // wp_sentry_safe() runs the callback only when wp-sentry has a DSN.
+            wp_sentry_safe( static function () use ( &$available, $record ) {
+                $available = true;
+
+                // wp-sentry's SDK captures uncaught exceptions and fatals itself.
+                if ( ! empty( $record->context['hybrid_uncaught'] ) ) {
+                    return;
+                }
+
+                $exception = $record->context['exception'] ?? null;
+
+                if ( $exception instanceof Throwable ) {
+                    do_action( 'sentry/captureException', $exception );
+
+                    return;
+                }
+
+                do_action( 'sentry/captureMessage', $record->message, static::sentrySeverity( $record->level ) );
+            } );
+
+            return $available;
+        };
+    }
+
+    /**
+     * Map a Monolog level to a Sentry severity, when the Sentry SDK is loaded.
+     *
+     * @param \Monolog\Level $level
+     *
+     * @return \Sentry\Severity|null
+     */
+    protected static function sentrySeverity( Level $level ) {
+        if ( ! class_exists( \Sentry\Severity::class ) ) {
+            return null;
+        }
+
+        return match ( $level ) {
+            Level::Debug => \Sentry\Severity::debug(),
+            Level::Info, Level::Notice => \Sentry\Severity::info(),
+            Level::Warning => \Sentry\Severity::warning(),
+            Level::Error => \Sentry\Severity::error(),
+            Level::Critical, Level::Alert, Level::Emergency => \Sentry\Severity::fatal(),
+        };
     }
 
     /**

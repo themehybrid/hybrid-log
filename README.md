@@ -73,7 +73,7 @@ return [
     | you a variety of powerful log handlers / formatters to utilize.
     |
     | Available Drivers: "single", "daily", "slack", "syslog",
-    |                    "errorlog", "monolog",
+    |                    "errorlog", "monolog", "sentry",
     |                    "custom", "stack"
     |
     */
@@ -129,6 +129,7 @@ return [
 | `syslog` | System log |
 | `errorlog` | PHP's error log |
 | `slack` | A Slack incoming webhook (`url`, `username`, `emoji`) |
+| `sentry` | Sentry, through the wp-sentry plugin or the Sentry SDK (`dsn`, `options`) |
 | `monolog` | Any Monolog handler, named in `handler` with `with` for constructor args |
 | `custom` | A factory class named in `via`, returning a Monolog instance |
 
@@ -151,6 +152,45 @@ JSON object per line, use `Hybrid\Log\Formatters\JsonFormatter`:
 If a logged exception has a `context()` method, the array it returns is added to
 that record's context. Use `formatter_with` to pass constructor arguments to the
 formatter.
+
+### Sending logs to Sentry
+
+The `sentry` driver sends each log entry to Sentry. It picks where to send in
+this order:
+
+1. The [wp-sentry](https://wordpress.org/plugins/wp-sentry-integration/) plugin,
+   when it is active and has a DSN (the address Sentry gives your project).
+2. The Sentry SDK in your own project, when `sentry/sentry` ^4 is installed and
+   the channel sets `dsn`. Use `options` to pass extra SDK options. The driver
+   builds its own private client with default integrations off, so it does not
+   replace another plugin's Sentry setup.
+3. Neither: the entry is not sent.
+
+The driver does not write to any other channel. To keep a file copy, put it in
+a `stack` with `daily` or `single`:
+
+```php
+'stack'  => [
+	'driver'   => 'stack',
+	'channels' => [ 'daily', 'sentry' ],
+],
+
+'sentry' => [
+	'driver' => 'sentry',
+	'level'  => 'error',
+	'dsn'    => env( 'SENTRY_DSN' ),
+],
+```
+
+`level` defaults to `debug`, as for other drivers. `bubble`, `action_level` and
+`formatter` work as they do for other drivers.
+
+Entries whose context has `'hybrid_uncaught' => true` are not sent through
+wp-sentry, because wp-sentry already captures uncaught exceptions and fatal
+errors itself. Hybrid Core sets this flag.
+
+`sentry/sentry` is a suggested package, not a requirement. Install it with
+`composer require sentry/sentry` only if you use the SDK route.
 
 ## Writing logs
 

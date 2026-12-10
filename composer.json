@@ -26,8 +26,12 @@
 	"require-dev": {
 		"alvarodelera/pest-wp-plugin": "^2.0",
 		"pestphp/pest": "^5.0",
+		"sentry/sentry": "^4.0",
 		"themehybrid/hybrid-contracts": "^3.0",
 		"themehybrid/hybrid-tools": "^3.0"
+	},
+	"suggest": {
+		"sentry/sentry": "Required by the sentry log driver when wp-sentry is not active and a dsn is set (^4.0)."
 	},
 	"provide": {
 		"psr/log-implementation": "1.0 || 2.0 || 3.0"
