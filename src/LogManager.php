@@ -205,10 +205,13 @@ class LogManager implements LoggerInterface {
     protected function createEmergencyLogger() {
         $config = $this->configurationFor( 'emergency' );
 
-        $handler = new StreamHandler(
-            $config['path'] ?? $this->app->storagePath() . '/logs/hybrid-core.log',
-            $this->level( [ 'level' => 'debug' ] )
-        );
+        $path = $config['path'] ?? $this->app->storagePath() . '/logs/hybrid-core.log';
+        $dir  = dirname( $path );
+
+        // Read-only storage: PHP's error_log still records it, and a buyer sees no error.
+        $handler = ( is_dir( $dir ) || @mkdir( $dir, 0755, true ) ) && is_writable( $dir )
+            ? new StreamHandler( $path, $this->level( [ 'level' => 'debug' ] ) )
+            : new ErrorLogHandler( ErrorLogHandler::OPERATING_SYSTEM, $this->level( [ 'level' => 'debug' ] ) );
 
         return new Logger(
             new Monolog( 'hybrid_core', $this->prepareHandlers( [ $handler ] ) ),

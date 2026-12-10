@@ -43,6 +43,10 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
   Before, the name was ignored and the stack took the fallback channel name.
 - `LogManager::extend()` accepts a `static` closure. Before, binding it to the
   manager failed and the driver could not be created.
+- The emergency logger writes to PHP's `error_log` when its log folder cannot be
+  created or written, such as on a read-only host. Before, Monolog threw
+  `UnexpectedValueException` while handling an earlier failure, which could end
+  in a blank page.
 
 ### Changed
 

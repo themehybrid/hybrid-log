@@ -119,6 +119,8 @@ return [
 ];
 ```
 
+The `emergency` channel writes to its `path`. If the folder of that path cannot be created or written, for example on a read-only host, it writes to PHP's `error_log` instead and raises no error.
+
 ### Drivers
 
 | Driver | Writes to |
