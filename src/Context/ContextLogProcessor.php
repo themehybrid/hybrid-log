@@ -3,8 +3,8 @@
 namespace Hybrid\Log\Context;
 
 use Hybrid\Container\Container;
-use Hybrid\Contracts\Log\ContextLogProcessor as ContextLogProcessorContract;
 use Hybrid\Log\Context\Repository as ContextRepository;
+use Hybrid\Log\Contracts\ContextLogProcessor as ContextLogProcessorContract;
 use Monolog\LogRecord;
 
 class ContextLogProcessor implements ContextLogProcessorContract {

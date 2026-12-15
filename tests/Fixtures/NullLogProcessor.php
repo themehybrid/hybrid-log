@@ -2,7 +2,7 @@
 
 namespace Hybrid\Log\Tests\Fixtures;
 
-use Hybrid\Contracts\Log\ContextLogProcessor;
+use Hybrid\Log\Contracts\ContextLogProcessor;
 use Monolog\LogRecord;
 
 /**

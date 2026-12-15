@@ -13,6 +13,28 @@ You can see the changes made via the [commit log](https://github.com/themehybrid
 - **The development dependencies require Hybrid Contracts 3.0 and Hybrid Tools
   3.0.** The runtime requirements are unchanged.
 
+- **`ContextLogProcessor` moves to `Hybrid\Log\Contracts`.**
+  - **You'll notice:** `Interface "Hybrid\Contracts\Log\ContextLogProcessor"
+    not found` once `hybrid-contracts` 3.0 is installed. The old name was in
+    `hybrid-contracts` 2.x. 3.0 drops it with no alias.
+  - **Fix:** change the import from `Hybrid\Contracts\Log\ContextLogProcessor`
+    to `Hybrid\Log\Contracts\ContextLogProcessor`. The interface body is
+    unchanged.
+  - **Why:** `hybrid-contracts` now holds only the contracts Hybrid Core needs
+    to boot. A package's own contracts ship with it.
+
+  Before:
+
+  ```php
+  use Hybrid\Contracts\Log\ContextLogProcessor;
+  ```
+
+  After:
+
+  ```php
+  use Hybrid\Log\Contracts\ContextLogProcessor;
+  ```
+
 ### Added
 
 - a `monthly` driver, which rotates the log file each month and keeps 3 files

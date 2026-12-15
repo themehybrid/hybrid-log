@@ -3,7 +3,7 @@
 namespace Hybrid\Log;
 
 use Closure;
-use Hybrid\Contracts\Log\ContextLogProcessor;
+use Hybrid\Log\Contracts\ContextLogProcessor;
 use Hybrid\Log\Handlers\SentryHandler;
 use Hybrid\Tools\Collection;
 use Hybrid\Tools\RebindsCallbacksToSelf;
