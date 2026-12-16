@@ -317,6 +317,7 @@ Log::listen( function ( \Hybrid\Log\Events\MessageLogged $event ) {
 ## Testing
 
 ```sh
+cd qa
 composer install
 composer test
 ```
