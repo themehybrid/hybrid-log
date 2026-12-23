@@ -28,7 +28,7 @@ class FakeApplication implements ArrayAccess {
         $this->storagePath = $storagePath ?? sys_get_temp_dir() . '/hybrid-log-tests';
 
         // LogManager pushes this onto every resolved channel.
-        $this->bindings[ \Hybrid\Contracts\Log\ContextLogProcessor::class ] = new NullLogProcessor;
+        $this->bindings[ \Hybrid\Log\Contracts\ContextLogProcessor::class ] = new NullLogProcessor;
         $this->bindings[ Repository::class ]                                = new Repository( $this->events );
     }
 

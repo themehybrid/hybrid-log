@@ -3,7 +3,7 @@
 namespace Hybrid\Log;
 
 use Closure;
-use Hybrid\Contracts\Log\ContextLogProcessor;
+use Hybrid\Log\Contracts\ContextLogProcessor;
 use Hybrid\Tools\Collection;
 use Hybrid\Tools\Str;
 use InvalidArgumentException;
