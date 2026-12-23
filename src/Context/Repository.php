@@ -378,8 +378,8 @@ class Repository {
      * @throws \RuntimeException
      */
     public function pop( $key ) {
-        if ( ! $this->isStackable( $key ) || ! count( $this->data[ $key ] ) ) {
-            throw new RuntimeException( "Unable to pop value from context stack for key [{$key}]." );
+        if ( ! $this->isStackable($key) || empty($this->data[ $key ]) ) {
+            throw new RuntimeException("Unable to pop value from context stack for key [{$key}].");
         }
 
         return array_pop( $this->data[ $key ] );
@@ -418,8 +418,8 @@ class Repository {
      * @throws \RuntimeException
      */
     public function popHidden( $key ) {
-        if ( ! $this->isHiddenStackable( $key ) || ! count( $this->hidden[ $key ] ) ) {
-            throw new RuntimeException( "Unable to pop value from hidden context stack for key [{$key}]." );
+        if ( ! $this->isHiddenStackable($key) || empty($this->hidden[ $key ]) ) {
+            throw new RuntimeException("Unable to pop value from hidden context stack for key [{$key}].");
         }
 
         return array_pop( $this->hidden[ $key ] );
@@ -601,7 +601,7 @@ class Repository {
      *
      * @param callable|null $callback
      *
-     * @return static
+     * @return $this
      */
     public function handleUnserializeExceptionsUsing( $callback ) {
         static::$handleUnserializeExceptionsUsing = $callback;
