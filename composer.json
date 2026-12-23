@@ -24,8 +24,6 @@
 		"psr/log": "^1.0 || ^2.0 || ^3.0"
 	},
 	"require-dev": {
-		"alvarodelera/pest-wp-plugin": "^2.0",
-		"pestphp/pest": "^5.0",
 		"sentry/sentry": "^4.0",
 		"themehybrid/hybrid-contracts": "^3.0",
 		"themehybrid/hybrid-tools": "^3.0"
@@ -45,18 +43,5 @@
 		"files": [
 			"src/functions-helpers.php"
 		]
-	},
-	"autoload-dev": {
-		"psr-4": {
-			"Hybrid\\Log\\Tests\\": "tests/"
-		}
-	},
-	"config": {
-		"allow-plugins": {
-			"pestphp/pest-plugin": true
-		}
-	},
-	"scripts": {
-		"test": "pest"
 	}
 }
