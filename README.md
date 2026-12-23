@@ -5,7 +5,8 @@ Configure named channels, write to one or several at once, and attach contextual
 
 ## Requirements
 
-* PHP 8.2+
+* PHP 8.3+
+* [Hybrid Tools](https://github.com/themehybrid/hybrid-tools) 3.0+
 * [Composer](https://getcomposer.org/)
 
 ## Installation
@@ -72,8 +73,8 @@ return [
     | the box, hybrid uses the Monolog PHP logging library. This gives
     | you a variety of powerful log handlers / formatters to utilize.
     |
-    | Available Drivers: "single", "daily", "slack", "syslog",
-    |                    "errorlog", "monolog",
+    | Available Drivers: "single", "daily", "monthly", "slack", "syslog",
+    |                    "errorlog", "monolog", "sentry",
     |                    "custom", "stack"
     |
     */
@@ -111,7 +112,7 @@ return [
 
         'sentry'     => [
             'driver' => 'sentry',
-            'level'  => Logger::ERROR, // The minimum monolog logging level at which this handler will be triggered
+            'level'  => 'error', // The lowest level this channel sends.
             'bubble' => true, // Whether the messages that are handled can bubble up the stack or not
         ],
     ],
@@ -119,20 +120,86 @@ return [
 ];
 ```
 
+The `emergency` channel writes to its `path`. If that folder or file cannot be written, for example on a read-only host, it writes to PHP's `error_log` instead and raises no error. A stream path such as `php://stderr` is used as is.
+
 ### Drivers
 
 | Driver | Writes to |
 | --- | --- |
 | `single` | One file |
-| `daily` | One file per day, rotated after `days` |
+| `daily` | One file per day, keeping `max_files` or `days` files |
+| `monthly` | One file per month, keeping `max_files` files (3 by default) |
 | `stack` | Several channels at once, listed in `channels` |
 | `syslog` | System log |
 | `errorlog` | PHP's error log |
 | `slack` | A Slack incoming webhook (`url`, `username`, `emoji`) |
+| `sentry` | Sentry, through the wp-sentry plugin or the Sentry SDK (`dsn`, `options`) |
 | `monolog` | Any Monolog handler, named in `handler` with `with` for constructor args |
 | `custom` | A factory class named in `via`, returning a Monolog instance |
 
 `level` accepts any PSR-3 level name and defaults to `debug`.
+
+### Formatting log lines
+
+A channel can name a Monolog formatter with the `formatter` key. To write one
+JSON object per line, use `Hybrid\Log\Formatters\JsonFormatter`:
+
+```php
+'json' => [
+	'driver'    => 'single',
+	'path'      => storage_path( 'logs/hybrid-core.json.log' ),
+	'level'     => env( 'LOG_LEVEL', 'debug' ),
+	'formatter' => \Hybrid\Log\Formatters\JsonFormatter::class,
+],
+```
+
+If a logged exception has a `context()` method, the array it returns is added to
+that exception's entry in the JSON. Use `formatter_with` to pass constructor
+arguments to the formatter.
+
+### Sending logs to Sentry
+
+The `sentry` driver sends each log entry to Sentry. It picks where to send in
+this order:
+
+1. The [wp-sentry](https://wordpress.org/plugins/wp-sentry-integration/) plugin,
+   when it is active and has a DSN (the address Sentry gives your project).
+2. The Sentry SDK in your own project, when `sentry/sentry` ^4 is installed and
+   the channel sets `dsn`. Use `options` to pass extra SDK options. The driver
+   builds its own private client with default integrations off, so it does not
+   replace another plugin's Sentry setup.
+3. Neither: the entry is not sent.
+
+The driver does not write to any other channel. To keep a file copy, put it in
+a `stack` with `daily` or `single`:
+
+```php
+'stack'  => [
+	'driver'   => 'stack',
+	'channels' => [ 'daily', 'sentry' ],
+],
+
+'sentry' => [
+	'driver' => 'sentry',
+	'level'  => 'error',
+	'dsn'    => env( 'SENTRY_DSN' ),
+],
+```
+
+`level` defaults to `debug`, as for other drivers. `bubble` and `action_level`
+work as they do for other drivers. `formatter` is ignored: Sentry receives the
+raw message.
+
+Of the log context, only an `exception` reaches Sentry. Other keys, such as
+`[ 'order' => 42 ]`, are not sent. Through wp-sentry, an entry with an exception
+sends the exception without the log message or level.
+
+Entries whose context has `'hybrid_uncaught' => true` are not sent through
+wp-sentry, because wp-sentry already captures uncaught exceptions and fatal
+errors itself. Hybrid Core sets this flag.
+
+`sentry/sentry` is a suggested package, not a requirement. Install it with
+`composer require sentry/sentry` only if you use the SDK route.
 
 ## Writing logs
 
@@ -257,6 +324,7 @@ Log::listen( function ( \Hybrid\Log\Events\MessageLogged $event ) {
 ## Testing
 
 ```sh
+cd qa
 composer install
 composer test
 ```
