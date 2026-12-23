@@ -1,0 +1,30 @@
+{
+	"name": "themehybrid/hybrid-log-qa",
+	"description": "Test suite for hybrid-log. Its own Composer project, so Pest's PHP 8.4 requirement never reaches the package's PHP 8.3 floor.",
+	"type": "project",
+	"license": "GPL-2.0-or-later",
+	"require-dev": {
+		"pestphp/pest": "^5.0",
+		"sentry/sentry": "^4.0",
+		"themehybrid/hybrid-contracts": "^3.0",
+		"themehybrid/hybrid-log": "1.0.x-dev",
+		"themehybrid/hybrid-tools": "^3.0"
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"Hybrid\\Log\\Tests\\": "tests/"
+		}
+	},
+	"config": {
+		"allow-plugins": {
+			"pestphp/pest-plugin": true
+		},
+		"process-timeout": 0,
+		"sort-packages": true
+	},
+	"minimum-stability": "dev",
+	"prefer-stable": true,
+	"scripts": {
+		"test": "pest"
+	}
+}

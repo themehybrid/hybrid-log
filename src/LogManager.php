@@ -3,8 +3,10 @@
 namespace Hybrid\Log;
 
 use Closure;
-use Hybrid\Contracts\Log\ContextLogProcessor;
+use Hybrid\Log\Contracts\ContextLogProcessor;
+use Hybrid\Log\Handlers\SentryHandler;
 use Hybrid\Tools\Collection;
+use Hybrid\Tools\RebindsCallbacksToSelf;
 use Hybrid\Tools\Str;
 use InvalidArgumentException;
 use Monolog\Formatter\LineFormatter;
@@ -17,11 +19,16 @@ use Monolog\Handler\SlackWebhookHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogHandler;
 use Monolog\Handler\WhatFailureGroupHandler;
+use Monolog\Level;
 use Monolog\Logger as Monolog;
+use Monolog\LogRecord;
 use Monolog\Processor\ProcessorInterface;
 use Monolog\Processor\PsrLogMessageProcessor;
 use Psr\Log\LoggerInterface;
+use ReflectionException;
+use RuntimeException;
 use Throwable;
+use function Hybrid\Tools\enum_value;
 use function Hybrid\Tools\tap;
 use function Hybrid\Tools\with;
 
@@ -31,6 +38,7 @@ use function Hybrid\Tools\with;
 class LogManager implements LoggerInterface {
 
     use ParsesLogConfiguration;
+    use RebindsCallbacksToSelf;
 
     /**
      * The application instance.
@@ -99,7 +107,10 @@ class LogManager implements LoggerInterface {
      */
     public function stack( array $channels, $channel = null ) {
         return ( new Logger(
-            $this->createStackDriver( compact( 'channels', 'channel' ) ),
+            $this->createStackDriver([
+                'channels' => $channels,
+                'name'     => $channel,
+            ]),
             $this->app['events']
         ) )->withContext( $this->sharedContext );
     }
@@ -107,7 +118,7 @@ class LogManager implements LoggerInterface {
     /**
      * Get a log channel instance.
      *
-     * @param string|null $channel
+     * @param \UnitEnum|string|null $channel
      *
      * @return \Psr\Log\LoggerInterface
      */
@@ -118,19 +129,19 @@ class LogManager implements LoggerInterface {
     /**
      * Get a log driver instance.
      *
-     * @param string|null $driver
+     * @param \UnitEnum|string|null $driver
      *
      * @return \Psr\Log\LoggerInterface
      */
     public function driver( $driver = null ) {
-        return $this->get( $this->parseDriver( $driver ) );
+        return $this->get($this->parseDriver(enum_value($driver)));
     }
 
     /**
      * Attempt to get the log from the local cache.
      *
-     * @param string     $name
-     * @param array|null $config
+     * @param string|null $name
+     * @param array|null  $config
      *
      * @return \Psr\Log\LoggerInterface
      */
@@ -160,7 +171,7 @@ class LogManager implements LoggerInterface {
     /**
      * Apply the configured taps for the logger.
      *
-     * @param string             $name
+     * @param string|null        $name
      * @param \Hybrid\Log\Logger $logger
      *
      * @return \Hybrid\Log\Logger
@@ -194,10 +205,14 @@ class LogManager implements LoggerInterface {
     protected function createEmergencyLogger() {
         $config = $this->configurationFor( 'emergency' );
 
-        $handler = new StreamHandler(
-            $config['path'] ?? $this->app->storagePath() . '/logs/hybrid-core.log',
-            $this->level( [ 'level' => 'debug' ] )
-        );
+        $path = $config['path'] ?? $this->app->storagePath() . '/logs/hybrid-core.log';
+        $dir  = dirname( $path );
+
+        // Read-only storage: PHP's error_log still records it, and no error is shown.
+        $handler = str_contains( $path, '://' )
+            || ( ( is_dir( $dir ) || @mkdir( $dir, 0755, true ) ) && is_writable( file_exists( $path ) ? $path : $dir ) )
+            ? new StreamHandler( $path, $this->level( [ 'level' => 'debug' ] ) )
+            : new ErrorLogHandler( ErrorLogHandler::OPERATING_SYSTEM, $this->level( [ 'level' => 'debug' ] ) );
 
         return new Logger(
             new Monolog( 'hybrid_core', $this->prepareHandlers( [ $handler ] ) ),
@@ -208,8 +223,8 @@ class LogManager implements LoggerInterface {
     /**
      * Resolve the given log instance by name.
      *
-     * @param string     $name
-     * @param array|null $config
+     * @param string|null $name
+     * @param array|null  $config
      *
      * @return \Psr\Log\LoggerInterface
      *
@@ -320,12 +335,45 @@ class LogManager implements LoggerInterface {
      * @return \Psr\Log\LoggerInterface
      */
     protected function createDailyDriver( array $config ) {
-        return new Monolog( $this->parseChannel( $config ), [
-            $this->prepareHandler( new RotatingFileHandler(
-                $config['path'], $config['days'] ?? 7, $this->level( $config ),
-                $config['bubble'] ?? true, $config['permission'] ?? null, $config['locking'] ?? false
-            ), $config ),
-        ], $config['replace_placeholders'] ?? false ? [ new PsrLogMessageProcessor ] : [] );
+        return $this->createRotatingDriver(
+            $config,
+            RotatingFileHandler::FILE_PER_DAY,
+            $config['max_files'] ?? $config['days'] ?? 7
+        );
+    }
+
+    /**
+     * Create an instance of the monthly file log driver.
+     *
+     * @param array $config
+     *
+     * @return \Psr\Log\LoggerInterface
+     */
+    protected function createMonthlyDriver( array $config ) {
+        return $this->createRotatingDriver(
+            $config,
+            RotatingFileHandler::FILE_PER_MONTH,
+            $config['max_files'] ?? 3
+        );
+    }
+
+    /**
+     * Create an instance of a rotating file log driver.
+     *
+     * @param array  $config
+     * @param string $dateFormat
+     * @param int    $maxFiles
+     *
+     * @return \Psr\Log\LoggerInterface
+     */
+    protected function createRotatingDriver( array $config, string $dateFormat, $maxFiles ) {
+        return new Monolog($this->parseChannel($config), [
+            $this->prepareHandler(new RotatingFileHandler(
+                $config['path'], $maxFiles, $this->level($config),
+                $config['bubble'] ?? true, $config['permission'] ?? null, $config['locking'] ?? false,
+                $dateFormat
+            ), $config),
+        ], $config['replace_placeholders'] ?? false ? [ new PsrLogMessageProcessor() ] : []);
     }
 
     /**
@@ -381,6 +429,101 @@ class LogManager implements LoggerInterface {
                 $config['type'] ?? ErrorLogHandler::OPERATING_SYSTEM, $this->level( $config )
             ) ),
         ], $config['replace_placeholders'] ?? false ? [ new PsrLogMessageProcessor ] : [] );
+    }
+
+    /**
+     * Create an instance of the "sentry" log driver.
+     *
+     * Uses the wp-sentry plugin when it can send, otherwise the project's own
+     * Sentry SDK when a DSN is configured, otherwise sends nothing.
+     *
+     * @param array $config
+     *
+     * @return \Psr\Log\LoggerInterface
+     */
+    protected function createSentryDriver( array $config ) {
+        $sdk = null;
+
+        if ( ! empty( $config['dsn'] ) && class_exists( \Sentry\ClientBuilder::class ) ) {
+            $client = \Sentry\ClientBuilder::create(
+                [
+                    'dsn'                  => $config['dsn'],
+                    'default_integrations' => false,
+                ] + ( $config['options'] ?? [] )
+            )->getClient();
+
+            // A private hub: never replaces another plugin's Sentry setup.
+            $sdk = new \Sentry\Monolog\Handler(
+                new \Sentry\State\Hub( $client ), $this->level( $config ), $config['bubble'] ?? true
+            );
+        }
+
+        return new Monolog( $this->parseChannel( $config ), [
+            $this->prepareHandler(
+                new SentryHandler( $this->wpSentrySender(), $sdk, $this->level( $config ), $config['bubble'] ?? true ),
+                $config
+            ),
+        ] );
+    }
+
+    /**
+     * Build the callback that hands a record to the wp-sentry plugin.
+     *
+     * The callback returns false when wp-sentry is missing or has no DSN.
+     *
+     * @return \Closure
+     */
+    protected function wpSentrySender() {
+        return static function ( LogRecord $record ): bool {
+            if ( ! function_exists( 'wp_sentry_safe' ) ) {
+                return false;
+            }
+
+            $available = false;
+
+            // wp_sentry_safe() runs the callback only when wp-sentry has a DSN.
+            wp_sentry_safe( static function () use ( &$available, $record ) {
+                $available = true;
+
+                // wp-sentry's SDK captures uncaught exceptions and fatals itself.
+                if ( ! empty( $record->context['hybrid_uncaught'] ) ) {
+                    return;
+                }
+
+                $exception = $record->context['exception'] ?? null;
+
+                if ( $exception instanceof Throwable ) {
+                    do_action( 'sentry/captureException', $exception );
+
+                    return;
+                }
+
+                do_action( 'sentry/captureMessage', $record->message, static::sentrySeverity( $record->level ) );
+            } );
+
+            return $available;
+        };
+    }
+
+    /**
+     * Map a Monolog level to a Sentry severity, when the Sentry SDK is loaded.
+     *
+     * @param \Monolog\Level $level
+     *
+     * @return \Sentry\Severity|null
+     */
+    protected static function sentrySeverity( Level $level ) {
+        if ( ! class_exists( \Sentry\Severity::class ) ) {
+            return null;
+        }
+
+        return match ( $level ) {
+            Level::Debug => \Sentry\Severity::debug(),
+            Level::Info, Level::Notice => \Sentry\Severity::info(),
+            Level::Warning => \Sentry\Severity::warning(),
+            Level::Error => \Sentry\Severity::error(),
+            Level::Critical, Level::Alert, Level::Emergency => \Sentry\Severity::fatal(),
+        };
     }
 
     /**
@@ -553,7 +696,7 @@ class LogManager implements LoggerInterface {
     /**
      * Get the log connection configuration.
      *
-     * @param string $name
+     * @param string|null $name
      *
      * @return array
      */
@@ -573,12 +716,12 @@ class LogManager implements LoggerInterface {
     /**
      * Set the default log driver name.
      *
-     * @param string $name
+     * @param \UnitEnum|string $name
      *
      * @return void
      */
     public function setDefaultDriver( $name ) {
-        $this->app['config']['logging.default'] = $name;
+        $this->app['config']['logging.default'] = enum_value($name);
     }
 
     /**
@@ -592,7 +735,13 @@ class LogManager implements LoggerInterface {
      * @return $this
      */
     public function extend( $driver, Closure $callback ) {
-        $this->customCreators[ $driver ] = $callback->bindTo( $this, $this );
+        try {
+            $callback = $this->bindCallbackToSelf($callback) ?? throw new RuntimeException('Unable to bind custom driver callback');
+        } catch ( ReflectionException $e ) {
+            throw new RuntimeException('Unable to bind custom driver callback', previous: $e);
+        }
+
+        $this->customCreators[ $driver ] = $callback;
 
         return $this;
     }
@@ -600,12 +749,12 @@ class LogManager implements LoggerInterface {
     /**
      * Unset the given channel instance.
      *
-     * @param string|null $driver
+     * @param \UnitEnum|string|null $driver
      *
      * @return void
      */
     public function forgetChannel( $driver = null ) {
-        $driver = $this->parseDriver( $driver );
+        $driver = $this->parseDriver(enum_value($driver));
 
         if ( isset( $this->channels[ $driver ] ) ) {
             unset( $this->channels[ $driver ] );
